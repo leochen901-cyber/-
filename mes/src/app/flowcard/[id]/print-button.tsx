@@ -1,0 +1,5 @@
+"use client";
+
+export function PrintButton() {
+  return <button className="btn primary" type="button" onClick={() => window.print()}>打印流转卡</button>;
+}

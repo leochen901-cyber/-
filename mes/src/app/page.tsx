@@ -1,9 +1,5 @@
-import { getState } from "@/lib/mes";
-import { MesApp } from "./mes-app";
+import { redirect } from "next/navigation";
 
-export const dynamic = "force-dynamic";
-
-export default async function Page() {
-  const state = await getState();
-  return <MesApp initial={state} />;
+export default function HomePage() {
+  redirect("/mes");
 }

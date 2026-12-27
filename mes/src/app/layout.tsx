@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "球车车间 MES",
-  description: "江西代工厂高尔夫球车生产执行",
+  title: "江西巧途 MES",
+  description: "江西巧途数字化生产追溯",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
