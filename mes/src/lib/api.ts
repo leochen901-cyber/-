@@ -31,6 +31,19 @@ async function requireUser(): Promise<SessionUser> {
   return user;
 }
 
+function requireRole(user: SessionUser, roles: string[], message: string) {
+  if (!roles.includes(user.role)) throw new Error(message);
+}
+
+const STOCK_ROLES: Record<string, string[]> = {
+  arrival: ["admin", "warehouse", "procurement"],
+  inspect_pass: ["admin", "iqc", "qc"],
+  inspect_fail: ["admin", "iqc", "qc"],
+  inbound: ["admin", "warehouse"],
+  requisition: ["admin", "warehouse", "worker", "prod_clerk", "prod_manager"],
+  ship: ["admin", "warehouse"],
+};
+
 async function audit(actor: string, action: string, detail = "") {
   await sql("insert into audit_log (actor, action, detail) values ($1, $2, $3)", [actor, action, detail]);
 }
@@ -486,6 +499,7 @@ export async function handleApi(request: Request, slug: string[]) {
       if (!["admin", "prod_clerk", "prod_manager"].includes(user.role)) throw new Error("没有确认权限");
       await sql("update production_orders set status = '待生产' where id = $1 and status = '草稿'", [id]);
     } else if (action === "review") {
+      requireRole(user, ["admin", "prod_clerk", "prod_manager"], "没有转发评审权限");
       await sql("update production_orders set review_status = '已转发评审' where id = $1", [id]);
     } else if (action === "finance") {
       if (!canAdmin(user)) throw new Error("只有超级管理员可以确认到账并拆解");
@@ -510,10 +524,13 @@ export async function handleApi(request: Request, slug: string[]) {
       await sql("delete from vehicle_steps where order_id = $1", [id]);
       await sql("delete from production_orders where id = $1 and status = '草稿'", [id]);
     } else if (action === "priority") {
+      requireRole(user, ["admin", "prod_clerk", "prod_manager"], "没有调整优先级权限");
       await sql("update production_orders set priority = $1 where id = $2", [text(input.priority, 4), id]);
     } else if (action === "plan") {
+      requireRole(user, ["admin", "prod_clerk", "prod_manager"], "没有排产权限");
       await sql("update production_orders set plan_start = current_date where status = '待生产'");
     } else if (action === "start") {
+      requireRole(user, ["admin", "prod_clerk", "prod_manager"], "没有开工权限");
       await sql("update production_orders set status = '生产中' where id = $1 and status = '待生产'", [id]);
     } else {
       throw new Error("不支持的操作");
@@ -653,6 +670,9 @@ export async function handleApi(request: Request, slug: string[]) {
     );
     const batch = batches[0];
     if (!batch) throw new Error("请先识别批次码");
+    const allowed = STOCK_ROLES[op];
+    if (!allowed) throw new Error("不支持的库存操作");
+    requireRole(user, allowed, "没有这项库存操作权限");
     if (op === "arrival") {
       await sql("update batches set status = '待检验' where id = $1", [batch.id]);
     } else if (op === "inspect_pass") {
@@ -696,6 +716,7 @@ export async function handleApi(request: Request, slug: string[]) {
   }
 
   if (path === "finished/outbound" && method === "POST") {
+    requireRole(user, ["admin", "warehouse"], "没有成品出库权限");
     const input = await body(request);
     const vehicle = text(input.vehicle_no, 40);
     const rows = await sql<{ id: number }>(
